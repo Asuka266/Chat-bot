@@ -9,6 +9,11 @@ const store = useChatStore()
 onMounted(() => {
   store.init()
 })
+
+function onSwitchUser() {
+  const name = window.prompt('切换 / 输入用户名（演示多用户隔离）', store.currentUser)
+  if (name && name.trim()) store.switchUser(name.trim())
+}
 </script>
 
 <template>
@@ -18,7 +23,7 @@ onMounted(() => {
       <header class="main__header">
         <div class="main__title">
           <h1>Chatbot</h1>
-          <span class="main__tag">P3 · 会话管理</span>
+          <span class="main__tag">P4 · 多用户</span>
         </div>
 
         <div class="main__controls">
@@ -31,6 +36,9 @@ onMounted(() => {
             </select>
           </label>
           <span v-if="!store.llmEnabled" class="main__mock">Mock 模式</span>
+          <button class="user-chip" title="切换用户" @click="onSwitchUser">
+            👤 {{ store.currentUser }}
+          </button>
         </div>
       </header>
       <ChatView />
@@ -110,5 +118,21 @@ onMounted(() => {
   background: #fef3c7;
   padding: 3px 8px;
   border-radius: 6px;
+}
+
+.user-chip {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.user-chip:hover {
+  border-color: var(--user);
+  color: var(--user);
 }
 </style>

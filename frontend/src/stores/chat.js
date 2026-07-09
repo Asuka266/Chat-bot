@@ -9,8 +9,9 @@ import {
   deleteConversation,
   streamMessage,
 } from '../api/conversations'
+import { getUserId, setUserId } from '../api/user'
 
-// P3：会话管理 + 持久化。会话与消息都存后端数据库。
+// P4：多用户。会话按 user 隔离，用户标识存 localStorage 并随请求头发送。
 export const useChatStore = defineStore('chat', () => {
   const conversations = ref([]) // [{ id, title, updated_at }]
   const currentId = ref(null)
@@ -21,14 +22,34 @@ export const useChatStore = defineStore('chat', () => {
   const availableModels = ref([])
   const llmEnabled = ref(true)
 
-  // 应用启动：加载模型 + 会话列表，并进入一个会话
+  const currentUser = ref('')
+
+  // 应用启动：确定用户 + 加载模型/会话，并进入一个会话
   async function init() {
+    currentUser.value = getUserId()
     await Promise.all([loadModels(), loadConversations()])
+    await enterFirstOrNew()
+  }
+
+  async function enterFirstOrNew() {
     if (conversations.value.length === 0) {
       await newConversation()
     } else {
       await switchConversation(conversations.value[0].id)
     }
+  }
+
+  // 切换用户：换标识后重新加载该用户的会话
+  async function switchUser(name) {
+    const username = (name || '').trim()
+    if (!username || username === currentUser.value) return
+    setUserId(username)
+    currentUser.value = username
+    conversations.value = []
+    messages.value = []
+    currentId.value = null
+    await loadConversations()
+    await enterFirstOrNew()
   }
 
   async function loadModels() {
@@ -127,7 +148,9 @@ export const useChatStore = defineStore('chat', () => {
     model,
     availableModels,
     llmEnabled,
+    currentUser,
     init,
+    switchUser,
     newConversation,
     switchConversation,
     rename,

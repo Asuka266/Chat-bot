@@ -1,4 +1,4 @@
-"""会话服务：CRUD 与消息持久化。"""
+"""会话服务：CRUD 与消息持久化。所有查询均按 user_id 隔离。"""
 from __future__ import annotations
 
 from sqlalchemy import func, select, update
@@ -8,37 +8,53 @@ from sqlalchemy.orm import selectinload
 from app.db.models import Conversation, Message
 
 
-async def create_conversation(session: AsyncSession) -> Conversation:
-    conv = Conversation(title=None)
+async def _get_owned(
+    session: AsyncSession, conversation_id: int, user_id: int
+) -> Conversation | None:
+    """按归属取会话（不含消息），非本人返回 None。"""
+    result = await session.execute(
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == user_id
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def create_conversation(session: AsyncSession, user_id: int) -> Conversation:
+    conv = Conversation(user_id=user_id, title=None)
     session.add(conv)
     await session.commit()
-    await session.refresh(conv)  # 载入 id / 时间戳
+    await session.refresh(conv)
     return conv
 
 
-async def list_conversations(session: AsyncSession) -> list[Conversation]:
+async def list_conversations(
+    session: AsyncSession, user_id: int
+) -> list[Conversation]:
     result = await session.execute(
-        select(Conversation).order_by(Conversation.updated_at.desc())
+        select(Conversation)
+        .where(Conversation.user_id == user_id)
+        .order_by(Conversation.updated_at.desc())
     )
     return list(result.scalars().all())
 
 
 async def get_conversation(
-    session: AsyncSession, conversation_id: int
+    session: AsyncSession, conversation_id: int, user_id: int
 ) -> Conversation | None:
-    """取会话并预加载消息（异步下必须 eager load）。"""
+    """取会话并预加载消息（按归属隔离）。"""
     result = await session.execute(
         select(Conversation)
-        .where(Conversation.id == conversation_id)
+        .where(Conversation.id == conversation_id, Conversation.user_id == user_id)
         .options(selectinload(Conversation.messages))
     )
     return result.scalar_one_or_none()
 
 
 async def rename_conversation(
-    session: AsyncSession, conversation_id: int, title: str
+    session: AsyncSession, conversation_id: int, user_id: int, title: str
 ) -> Conversation | None:
-    conv = await session.get(Conversation, conversation_id)
+    conv = await _get_owned(session, conversation_id, user_id)
     if conv is None:
         return None
     conv.title = title
@@ -47,8 +63,10 @@ async def rename_conversation(
     return conv
 
 
-async def delete_conversation(session: AsyncSession, conversation_id: int) -> bool:
-    conv = await session.get(Conversation, conversation_id)
+async def delete_conversation(
+    session: AsyncSession, conversation_id: int, user_id: int
+) -> bool:
+    conv = await _get_owned(session, conversation_id, user_id)
     if conv is None:
         return False
     await session.delete(conv)  # 级联删除消息

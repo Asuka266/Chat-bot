@@ -1,4 +1,5 @@
 // 会话管理接口 + 会话内流式发消息。
+import { authHeaders } from './user'
 
 // 逐帧读取 SSE 流并回调。
 async function readSSE(res, { onToken, onDone, onError }) {
@@ -37,19 +38,22 @@ async function readSSE(res, { onToken, onDone, onError }) {
 }
 
 export async function listConversations() {
-  const res = await fetch('/api/conversations')
+  const res = await fetch('/api/conversations', { headers: authHeaders() })
   if (!res.ok) throw new Error('加载会话列表失败')
   return res.json()
 }
 
 export async function createConversation() {
-  const res = await fetch('/api/conversations', { method: 'POST' })
+  const res = await fetch('/api/conversations', {
+    method: 'POST',
+    headers: authHeaders(),
+  })
   if (!res.ok) throw new Error('新建会话失败')
   return res.json()
 }
 
 export async function getConversation(id) {
-  const res = await fetch(`/api/conversations/${id}`)
+  const res = await fetch(`/api/conversations/${id}`, { headers: authHeaders() })
   if (!res.ok) throw new Error('加载会话失败')
   return res.json()
 }
@@ -57,7 +61,7 @@ export async function getConversation(id) {
 export async function renameConversation(id, title) {
   const res = await fetch(`/api/conversations/${id}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ title }),
   })
   if (!res.ok) throw new Error('重命名失败')
@@ -65,7 +69,10 @@ export async function renameConversation(id, title) {
 }
 
 export async function deleteConversation(id) {
-  const res = await fetch(`/api/conversations/${id}`, { method: 'DELETE' })
+  const res = await fetch(`/api/conversations/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  })
   if (!res.ok) throw new Error('删除失败')
 }
 
@@ -74,7 +81,7 @@ export async function streamMessage(conversationId, { content, model, onToken, o
   try {
     res = await fetch(`/api/conversations/${conversationId}/messages/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ content, model: model || undefined }),
     })
   } catch (err) {
