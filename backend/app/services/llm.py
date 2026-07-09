@@ -1,0 +1,85 @@
+"""LLM 服务：统一的异步流式对话接口。
+
+- 已配置 OPENAI_API_KEY：走 LangChain ChatOpenAI（OpenAI 兼容）
+- 未配置：自动降级为流式 mock，便于无 Key 开发调试
+
+对外只暴露 stream_chat()，上层（API 层）不关心底层是真实模型还是 mock。
+"""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+
+from app.core.config import get_settings
+from app.core.logging import get_logger
+from app.schemas.chat import ChatMessage
+
+log = get_logger(__name__)
+
+
+async def stream_chat(
+    messages: list[ChatMessage],
+    *,
+    model: str | None = None,
+    temperature: float | None = None,
+) -> AsyncIterator[str]:
+    """异步流式返回模型回复的文本增量（token/片段）。"""
+    settings = get_settings()
+
+    if not settings.llm_enabled:
+        log.info("llm_stream_mock", turns=len(messages))
+        async for chunk in _mock_stream(messages):
+            yield chunk
+        return
+
+    async for chunk in _openai_stream(messages, model=model, temperature=temperature):
+        yield chunk
+
+
+async def _openai_stream(
+    messages: list[ChatMessage],
+    *,
+    model: str | None,
+    temperature: float | None,
+) -> AsyncIterator[str]:
+    """真实模型：LangChain ChatOpenAI astream。"""
+    # 延迟导入，避免无 Key 场景也强依赖 langchain 初始化开销
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+    from langchain_openai import ChatOpenAI
+
+    settings = get_settings()
+    use_model = model or settings.openai_model
+
+    llm = ChatOpenAI(
+        api_key=settings.openai_api_key,
+        base_url=settings.openai_base_url,
+        model=use_model,
+        temperature=temperature if temperature is not None else settings.llm_temperature,
+        timeout=settings.llm_request_timeout,
+        streaming=True,
+    )
+
+    role_map = {"system": SystemMessage, "user": HumanMessage, "assistant": AIMessage}
+    lc_messages = [role_map[m.role](content=m.content) for m in messages]
+
+    log.info("llm_stream_openai", model=use_model, turns=len(messages))
+    async for chunk in llm.astream(lc_messages):
+        text = chunk.content
+        if text:
+            yield text if isinstance(text, str) else str(text)
+
+
+async def _mock_stream(messages: list[ChatMessage]) -> AsyncIterator[str]:
+    """mock 模型：把一段固定回复逐字吐出，模拟流式。"""
+    last_user = next(
+        (m.content for m in reversed(messages) if m.role == "user"),
+        "",
+    )
+    reply = (
+        f"【Mock 模式】我收到了你的消息：「{last_user}」。\n"
+        "当前未配置 OPENAI_API_KEY，所以这是模拟的流式回复。"
+        "在 backend/.env 里填入真实 Key 后即可切换为真实模型。"
+    )
+    for ch in reply:
+        yield ch
+        await asyncio.sleep(0.02)  # 模拟逐字延迟

@@ -42,6 +42,19 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
 
+    # ---- 模型（OpenAI 兼容）----
+    # 未配置 openai_api_key 时，LLM 服务自动降级为流式 mock，便于无 Key 开发。
+    openai_api_key: str | None = None
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_model: str = "gpt-4o-mini"
+    llm_temperature: float = 0.7
+    llm_request_timeout: float = 30.0
+
+    @property
+    def llm_enabled(self) -> bool:
+        """是否已配置真实模型（否则走 mock）。"""
+        return bool(self.openai_api_key)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_cors(cls, v: object) -> object:
