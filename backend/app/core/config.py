@@ -1,0 +1,57 @@
+"""配置管理：从环境变量 / .env 读取，类型安全。
+
+使用 pydantic-settings，所有配置集中在 Settings，通过 get_settings() 单例获取。
+后续阶段（P2 模型、P3 存储）在此扩展对应字段即可。
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ---- 应用 ----
+    app_name: str = "Chatbot"
+    app_version: str = "0.1.0"
+    environment: Literal["development", "production"] = "development"
+    debug: bool = True
+
+    # ---- 服务 ----
+    host: str = "0.0.0.0"
+    port: int = 8000
+
+    # ---- 日志 ----
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    log_json: bool = False
+
+    # ---- CORS ----
+    # NoDecode: 关闭 pydantic-settings 对 list 的 JSON 自动解码，
+    # 交给下面的 validator 处理逗号分隔字符串。
+    cors_origins: Annotated[list[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_cors(cls, v: object) -> object:
+        """支持 .env 里用逗号分隔的字符串写法。"""
+        if isinstance(v, str):
+            return [item.strip() for item in v.split(",") if item.strip()]
+        return v
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """全局单例配置。lru_cache 保证只解析一次。"""
+    return Settings()
