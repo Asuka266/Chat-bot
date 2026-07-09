@@ -27,7 +27,10 @@ function onDelete(conv) {
         :class="{ 'conv--active': c.id === store.currentId }"
         @click="store.switchConversation(c.id)"
       >
-        <span class="conv__title">{{ c.title || '新会话' }}</span>
+        <span class="conv__main">
+          <span class="conv__title">{{ c.title || '新会话' }}</span>
+          <span class="conv__role">{{ store.roleName(c.role_id) }}</span>
+        </span>
         <span class="conv__actions">
           <button title="重命名" @click.stop="onRename(c)">✎</button>
           <button title="删除" @click.stop="onDelete(c)">🗑</button>
@@ -94,12 +97,24 @@ function onDelete(conv) {
   background: #e5edff;
 }
 
-.conv__title {
+.conv__main {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.conv__title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
+}
+
+.conv__role {
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .conv__actions {

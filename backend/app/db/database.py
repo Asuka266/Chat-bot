@@ -30,6 +30,7 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_migrate_add_user_id)
+        await conn.run_sync(_migrate_add_role_id)
 
 
 def _migrate_add_user_id(conn) -> None:
@@ -55,6 +56,21 @@ def _migrate_add_user_id(conn) -> None:
     conn.execute(
         text("UPDATE conversations SET user_id = :uid WHERE user_id IS NULL"),
         {"uid": default_id},
+    )
+
+
+def _migrate_add_role_id(conn) -> None:
+    """P5 迁移：给旧的 conversations 表补 role_id 列，默认 'default'。"""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(conn)
+    if "conversations" not in inspector.get_table_names():
+        return
+    columns = {c["name"] for c in inspector.get_columns("conversations")}
+    if "role_id" in columns:
+        return
+    conn.execute(
+        text("ALTER TABLE conversations ADD COLUMN role_id VARCHAR(32) DEFAULT 'default'")
     )
 
 

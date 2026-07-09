@@ -13,6 +13,7 @@ class ConversationBrief(BaseModel):
 
     id: int
     title: str | None
+    role_id: str
     updated_at: datetime
 
 
@@ -31,11 +32,19 @@ class ConversationDetail(BaseModel):
 
     id: int
     title: str | None
+    role_id: str
     messages: list[MessageOut]
 
 
-class RenameRequest(BaseModel):
-    title: str = Field(..., min_length=1, max_length=100)
+class CreateConversationRequest(BaseModel):
+    role_id: str | None = None
+
+
+class UpdateConversationRequest(BaseModel):
+    """标题、角色均可选，用于重命名或中途切换角色。"""
+
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    role_id: str | None = None
 
 
 class SendMessageRequest(BaseModel):

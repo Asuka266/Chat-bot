@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.exceptions import AppException
 from app.core.logging import get_logger
+from app.core.roles import get_role
 from app.db.database import SessionLocal, get_session
 from app.db.models import User
 from app.schemas.chat import ChatMessage
@@ -18,8 +19,9 @@ from app.services.user import get_or_create_user
 from app.schemas.conversation import (
     ConversationBrief,
     ConversationDetail,
-    RenameRequest,
+    CreateConversationRequest,
     SendMessageRequest,
+    UpdateConversationRequest,
 )
 from app.services import conversation as conv_service
 from app.services.llm import generate_title, stream_chat
@@ -34,10 +36,12 @@ def _sse(data: dict) -> str:
 
 @router.post("", response_model=ConversationBrief, summary="新建会话")
 async def create(
+    req: CreateConversationRequest | None = None,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ConversationBrief:
-    conv = await conv_service.create_conversation(session, user.id)
+    role_id = get_role(req.role_id if req else None).id
+    conv = await conv_service.create_conversation(session, user.id, role_id)
     return ConversationBrief.model_validate(conv)
 
 
@@ -63,16 +67,17 @@ async def show(
 
 
 @router.patch(
-    "/{conversation_id}", response_model=ConversationBrief, summary="重命名会话"
+    "/{conversation_id}", response_model=ConversationBrief, summary="更新会话（重命名/切换角色）"
 )
-async def rename(
+async def update(
     conversation_id: int,
-    req: RenameRequest,
+    req: UpdateConversationRequest,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ConversationBrief:
-    conv = await conv_service.rename_conversation(
-        session, conversation_id, user.id, req.title
+    role_id = get_role(req.role_id).id if req.role_id is not None else None
+    conv = await conv_service.update_conversation(
+        session, conversation_id, user.id, title=req.title, role_id=role_id
     )
     if conv is None:
         raise AppException("会话不存在", status_code=404, code="not_found")
@@ -124,9 +129,16 @@ async def send_message(
                 session, conversation_id, "user", req.content
             )
 
+            role = get_role(conv.role_id)  # 会话绑定的角色 → system prompt
+
             parts: list[str] = []
             try:
-                async for token in stream_chat(history, model=req.model):
+                async for token in stream_chat(
+                    history,
+                    model=req.model,
+                    system=role.system,
+                    role_name=role.name,
+                ):
                     parts.append(token)
                     yield _sse({"type": "token", "content": token})
             except Exception as exc:  # noqa: BLE001

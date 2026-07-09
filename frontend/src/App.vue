@@ -23,10 +23,22 @@ function onSwitchUser() {
       <header class="main__header">
         <div class="main__title">
           <h1>Chatbot</h1>
-          <span class="main__tag">P4 · 多用户</span>
+          <span class="main__tag">P5 · 角色切换</span>
         </div>
 
         <div class="main__controls">
+          <label class="model-select">
+            <span>角色</span>
+            <select
+              :value="store.currentRole"
+              :disabled="store.streaming"
+              @change="store.setRole($event.target.value)"
+            >
+              <option v-for="r in store.availableRoles" :key="r.id" :value="r.id">
+                {{ r.name }}
+              </option>
+            </select>
+          </label>
           <label class="model-select">
             <span>模型</span>
             <select v-model="store.model">

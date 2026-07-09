@@ -43,10 +43,11 @@ export async function listConversations() {
   return res.json()
 }
 
-export async function createConversation() {
+export async function createConversation(roleId) {
   const res = await fetch('/api/conversations', {
     method: 'POST',
-    headers: authHeaders(),
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ role_id: roleId || undefined }),
   })
   if (!res.ok) throw new Error('新建会话失败')
   return res.json()
@@ -65,6 +66,16 @@ export async function renameConversation(id, title) {
     body: JSON.stringify({ title }),
   })
   if (!res.ok) throw new Error('重命名失败')
+  return res.json()
+}
+
+export async function changeRole(id, roleId) {
+  const res = await fetch(`/api/conversations/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ role_id: roleId }),
+  })
+  if (!res.ok) throw new Error('切换角色失败')
   return res.json()
 }
 

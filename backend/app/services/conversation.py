@@ -20,8 +20,10 @@ async def _get_owned(
     return result.scalar_one_or_none()
 
 
-async def create_conversation(session: AsyncSession, user_id: int) -> Conversation:
-    conv = Conversation(user_id=user_id, title=None)
+async def create_conversation(
+    session: AsyncSession, user_id: int, role_id: str = "default"
+) -> Conversation:
+    conv = Conversation(user_id=user_id, title=None, role_id=role_id)
     session.add(conv)
     await session.commit()
     await session.refresh(conv)
@@ -58,6 +60,27 @@ async def rename_conversation(
     if conv is None:
         return None
     conv.title = title
+    await session.commit()
+    await session.refresh(conv)
+    return conv
+
+
+async def update_conversation(
+    session: AsyncSession,
+    conversation_id: int,
+    user_id: int,
+    *,
+    title: str | None = None,
+    role_id: str | None = None,
+) -> Conversation | None:
+    """更新标题和/或角色（中途切换角色）。"""
+    conv = await _get_owned(session, conversation_id, user_id)
+    if conv is None:
+        return None
+    if title is not None:
+        conv.title = title
+    if role_id is not None:
+        conv.role_id = role_id
     await session.commit()
     await session.refresh(conv)
     return conv

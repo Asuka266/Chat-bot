@@ -1,19 +1,21 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { fetchModels } from '../api/models'
+import { fetchRoles } from '../api/roles'
 import {
   listConversations,
   createConversation,
   getConversation,
   renameConversation,
+  changeRole,
   deleteConversation,
   streamMessage,
 } from '../api/conversations'
 import { getUserId, setUserId } from '../api/user'
 
-// P4：多用户。会话按 user 隔离，用户标识存 localStorage 并随请求头发送。
+// P5：预设角色。每个会话绑定一个 role_id，发消息时后端注入对应 system prompt。
 export const useChatStore = defineStore('chat', () => {
-  const conversations = ref([]) // [{ id, title, updated_at }]
+  const conversations = ref([]) // [{ id, title, role_id, updated_at }]
   const currentId = ref(null)
   const messages = ref([]) // 当前会话消息 { role, content }
   const streaming = ref(false)
@@ -22,12 +24,21 @@ export const useChatStore = defineStore('chat', () => {
   const availableModels = ref([])
   const llmEnabled = ref(true)
 
+  const availableRoles = ref([]) // [{ id, name }]
+  const defaultRole = ref('default')
+
   const currentUser = ref('')
 
-  // 应用启动：确定用户 + 加载模型/会话，并进入一个会话
+  // 当前会话对象与其角色
+  const currentConversation = computed(() =>
+    conversations.value.find((c) => c.id === currentId.value),
+  )
+  const currentRole = computed(() => currentConversation.value?.role_id || defaultRole.value)
+
+  // 应用启动：确定用户 + 加载模型/角色/会话，并进入一个会话
   async function init() {
     currentUser.value = getUserId()
-    await Promise.all([loadModels(), loadConversations()])
+    await Promise.all([loadModels(), loadRoles(), loadConversations()])
     await enterFirstOrNew()
   }
 
@@ -63,6 +74,20 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  async function loadRoles() {
+    try {
+      const data = await fetchRoles()
+      availableRoles.value = data.roles
+      defaultRole.value = data.default
+    } catch (err) {
+      console.warn(err)
+    }
+  }
+
+  function roleName(id) {
+    return availableRoles.value.find((r) => r.id === id)?.name || id
+  }
+
   async function loadConversations() {
     try {
       conversations.value = await listConversations()
@@ -71,11 +96,19 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  async function newConversation() {
-    const conv = await createConversation()
+  async function newConversation(roleId) {
+    const conv = await createConversation(roleId || defaultRole.value)
     conversations.value.unshift(conv)
     currentId.value = conv.id
     messages.value = []
+  }
+
+  // 中途切换当前会话的角色
+  async function setRole(roleId) {
+    if (currentId.value == null || streaming.value) return
+    const updated = await changeRole(currentId.value, roleId)
+    const c = conversations.value.find((c) => c.id === currentId.value)
+    if (c) c.role_id = updated.role_id
   }
 
   async function switchConversation(id) {
@@ -148,11 +181,15 @@ export const useChatStore = defineStore('chat', () => {
     model,
     availableModels,
     llmEnabled,
+    availableRoles,
+    currentRole,
     currentUser,
+    roleName,
     init,
     switchUser,
     newConversation,
     switchConversation,
+    setRole,
     rename,
     remove,
     send,

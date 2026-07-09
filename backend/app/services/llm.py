@@ -22,18 +22,31 @@ async def stream_chat(
     *,
     model: str | None = None,
     temperature: float | None = None,
+    system: str | None = None,
+    role_name: str | None = None,
 ) -> AsyncIterator[str]:
-    """异步流式返回模型回复的文本增量（token/片段）。"""
+    """异步流式返回模型回复的文本增量（token/片段）。
+
+    system: 角色的 system prompt，注入到消息最前。
+    role_name: 角色显示名，仅用于 mock 模式回显。
+    """
     settings = get_settings()
     use_model = model or settings.default_model
 
+    # 注入角色 system prompt（若 messages 里已有 system 则不重复加）
+    final_messages = list(messages)
+    if system and not (final_messages and final_messages[0].role == "system"):
+        final_messages.insert(0, ChatMessage(role="system", content=system))
+
     if not settings.llm_enabled:
-        log.info("llm_stream_mock", model=use_model, turns=len(messages))
-        async for chunk in _mock_stream(messages, use_model):
+        log.info("llm_stream_mock", model=use_model, role=role_name)
+        async for chunk in _mock_stream(messages, use_model, role_name):
             yield chunk
         return
 
-    async for chunk in _openai_stream(messages, model=use_model, temperature=temperature):
+    async for chunk in _openai_stream(
+        final_messages, model=use_model, temperature=temperature
+    ):
         yield chunk
 
 
@@ -114,19 +127,22 @@ def _truncate_title(text: str) -> str:
     return f"{first_line[:18]}…" if len(first_line) > 18 else first_line
 
 
-async def _mock_stream(messages: list[ChatMessage], model: str) -> AsyncIterator[str]:
+async def _mock_stream(
+    messages: list[ChatMessage], model: str, role_name: str | None = None
+) -> AsyncIterator[str]:
     """mock 模型：把一段固定回复逐字吐出，模拟流式。
 
-    回复里带上当前模型名，这样即使没 Key 也能肉眼看到"切换生效"。
+    回复里带上当前模型名与角色名，即使没 Key 也能肉眼看到"切换生效"。
     """
     last_user = next(
         (m.content for m in reversed(messages) if m.role == "user"),
         "",
     )
+    role_tag = f" · 角色 {role_name}" if role_name else ""
     reply = (
-        f"【Mock · {model}】我收到了你的消息：「{last_user}」。\n"
+        f"【Mock · {model}{role_tag}】我收到了你的消息：「{last_user}」。\n"
         "当前未配置 OPENAI_API_KEY，这是模拟的流式回复。"
-        "切换上方模型下拉，这里的模型名会跟着变——说明切换机制已生效。"
+        "切换上方模型或角色，这里的标识会跟着变——说明切换机制已生效。"
         "在 backend/.env 填入真实 Key 即可换成真实模型。"
     )
     for ch in reply:

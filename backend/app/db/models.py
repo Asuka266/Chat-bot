@@ -32,6 +32,7 @@ class Conversation(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     title: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    role_id: Mapped[str] = mapped_column(String(32), default="default")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now()
     )
