@@ -65,6 +65,9 @@ class Settings(BaseSettings):
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
 
+    # ---- 存储 ----
+    database_url: str = "sqlite+aiosqlite:///./chatbot.db"
+
     @property
     def llm_enabled(self) -> bool:
         """是否已配置真实模型（否则走 mock）。"""

@@ -1,52 +1,62 @@
 <script setup>
 import { onMounted } from 'vue'
+import Sidebar from './components/Sidebar.vue'
 import ChatView from './components/ChatView.vue'
 import { useChatStore } from './stores/chat'
 
 const store = useChatStore()
 
 onMounted(() => {
-  store.loadModels()
+  store.init()
 })
 </script>
 
 <template>
   <div class="app">
-    <header class="app__header">
-      <div class="app__title">
-        <h1>Chatbot</h1>
-        <span class="app__tag">P2 · 多模型切换</span>
-      </div>
+    <Sidebar />
+    <div class="main">
+      <header class="main__header">
+        <div class="main__title">
+          <h1>Chatbot</h1>
+          <span class="main__tag">P3 · 会话管理</span>
+        </div>
 
-      <div class="app__controls">
-        <label class="model-select">
-          <span>模型</span>
-          <select v-model="store.model">
-            <option v-for="m in store.availableModels" :key="m.id" :value="m.id">
-              {{ m.label }}
-            </option>
-          </select>
-        </label>
-        <span v-if="!store.llmEnabled" class="app__mock">Mock 模式</span>
-      </div>
-    </header>
-    <ChatView />
+        <div class="main__controls">
+          <label class="model-select">
+            <span>模型</span>
+            <select v-model="store.model">
+              <option v-for="m in store.availableModels" :key="m.id" :value="m.id">
+                {{ m.label }}
+              </option>
+            </select>
+          </label>
+          <span v-if="!store.llmEnabled" class="main__mock">Mock 模式</span>
+        </div>
+      </header>
+      <ChatView />
+    </div>
   </div>
 </template>
 
 <style scoped>
 .app {
   display: flex;
-  flex-direction: column;
   height: 100%;
-  max-width: 860px;
+  max-width: 1100px;
   margin: 0 auto;
   background: var(--panel);
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
 }
 
-.app__header {
+.main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.main__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -54,23 +64,23 @@ onMounted(() => {
   border-bottom: 1px solid var(--border);
 }
 
-.app__title {
+.main__title {
   display: flex;
   align-items: baseline;
   gap: 10px;
 }
 
-.app__title h1 {
+.main__title h1 {
   font-size: 18px;
   margin: 0;
 }
 
-.app__tag {
+.main__tag {
   font-size: 12px;
   color: var(--muted);
 }
 
-.app__controls {
+.main__controls {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -94,7 +104,7 @@ onMounted(() => {
   cursor: pointer;
 }
 
-.app__mock {
+.main__mock {
   font-size: 12px;
   color: #b45309;
   background: #fef3c7;

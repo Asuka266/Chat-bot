@@ -69,6 +69,51 @@ async def _openai_stream(
             yield text if isinstance(text, str) else str(text)
 
 
+async def generate_title(first_message: str) -> str:
+    """根据首条用户消息生成会话标题。
+
+    有 Key：让模型概括；否则/失败：截取首条消息。
+    """
+    settings = get_settings()
+    fallback = _truncate_title(first_message)
+    if not settings.llm_enabled:
+        return fallback
+
+    try:
+        from langchain_core.messages import HumanMessage, SystemMessage
+        from langchain_openai import ChatOpenAI
+
+        llm = ChatOpenAI(
+            api_key=settings.openai_api_key,
+            base_url=settings.openai_base_url,
+            model=settings.default_model,
+            temperature=0.3,
+            timeout=10.0,
+            streaming=False,
+        )
+        resp = await llm.ainvoke(
+            [
+                SystemMessage(
+                    content="用不超过12个字概括对话主题，只返回标题本身，不要引号或标点。"
+                ),
+                HumanMessage(content=first_message),
+            ]
+        )
+        title = str(resp.content).strip().strip("\"'《》「」 ")
+        return title[:20] or fallback
+    except Exception as exc:  # noqa: BLE001 - 标题生成失败不应影响主流程
+        log.warning("title_gen_failed", error=str(exc))
+        return fallback
+
+
+def _truncate_title(text: str) -> str:
+    stripped = text.strip()
+    if not stripped:
+        return "新会话"
+    first_line = stripped.splitlines()[0]
+    return f"{first_line[:18]}…" if len(first_line) > 18 else first_line
+
+
 async def _mock_stream(messages: list[ChatMessage], model: str) -> AsyncIterator[str]:
     """mock 模型：把一段固定回复逐字吐出，模拟流式。
 
