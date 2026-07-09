@@ -25,21 +25,22 @@ async def stream_chat(
 ) -> AsyncIterator[str]:
     """异步流式返回模型回复的文本增量（token/片段）。"""
     settings = get_settings()
+    use_model = model or settings.default_model
 
     if not settings.llm_enabled:
-        log.info("llm_stream_mock", turns=len(messages))
-        async for chunk in _mock_stream(messages):
+        log.info("llm_stream_mock", model=use_model, turns=len(messages))
+        async for chunk in _mock_stream(messages, use_model):
             yield chunk
         return
 
-    async for chunk in _openai_stream(messages, model=model, temperature=temperature):
+    async for chunk in _openai_stream(messages, model=use_model, temperature=temperature):
         yield chunk
 
 
 async def _openai_stream(
     messages: list[ChatMessage],
     *,
-    model: str | None,
+    model: str,
     temperature: float | None,
 ) -> AsyncIterator[str]:
     """真实模型：LangChain ChatOpenAI astream。"""
@@ -48,12 +49,11 @@ async def _openai_stream(
     from langchain_openai import ChatOpenAI
 
     settings = get_settings()
-    use_model = model or settings.openai_model
 
     llm = ChatOpenAI(
         api_key=settings.openai_api_key,
         base_url=settings.openai_base_url,
-        model=use_model,
+        model=model,
         temperature=temperature if temperature is not None else settings.llm_temperature,
         timeout=settings.llm_request_timeout,
         streaming=True,
@@ -62,23 +62,27 @@ async def _openai_stream(
     role_map = {"system": SystemMessage, "user": HumanMessage, "assistant": AIMessage}
     lc_messages = [role_map[m.role](content=m.content) for m in messages]
 
-    log.info("llm_stream_openai", model=use_model, turns=len(messages))
+    log.info("llm_stream_openai", model=model, turns=len(messages))
     async for chunk in llm.astream(lc_messages):
         text = chunk.content
         if text:
             yield text if isinstance(text, str) else str(text)
 
 
-async def _mock_stream(messages: list[ChatMessage]) -> AsyncIterator[str]:
-    """mock 模型：把一段固定回复逐字吐出，模拟流式。"""
+async def _mock_stream(messages: list[ChatMessage], model: str) -> AsyncIterator[str]:
+    """mock 模型：把一段固定回复逐字吐出，模拟流式。
+
+    回复里带上当前模型名，这样即使没 Key 也能肉眼看到"切换生效"。
+    """
     last_user = next(
         (m.content for m in reversed(messages) if m.role == "user"),
         "",
     )
     reply = (
-        f"【Mock 模式】我收到了你的消息：「{last_user}」。\n"
-        "当前未配置 OPENAI_API_KEY，所以这是模拟的流式回复。"
-        "在 backend/.env 里填入真实 Key 后即可切换为真实模型。"
+        f"【Mock · {model}】我收到了你的消息：「{last_user}」。\n"
+        "当前未配置 OPENAI_API_KEY，这是模拟的流式回复。"
+        "切换上方模型下拉，这里的模型名会跟着变——说明切换机制已生效。"
+        "在 backend/.env 填入真实 Key 即可换成真实模型。"
     )
     for ch in reply:
         yield ch

@@ -50,10 +50,32 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.7
     llm_request_timeout: float = 30.0
 
+    # 可切换的模型列表（同一 OpenAI 兼容网关下的不同模型名）。
+    # 逗号分隔；前端下拉据此渲染。
+    available_models: Annotated[list[str], NoDecode] = [
+        "gpt-4o-mini",
+        "gpt-4o",
+        "deepseek-chat",
+    ]
+
+    @field_validator("available_models", mode="before")
+    @classmethod
+    def _split_models(cls, v: object) -> object:
+        if isinstance(v, str):
+            return [item.strip() for item in v.split(",") if item.strip()]
+        return v
+
     @property
     def llm_enabled(self) -> bool:
         """是否已配置真实模型（否则走 mock）。"""
         return bool(self.openai_api_key)
+
+    @property
+    def default_model(self) -> str:
+        """默认选中的模型：优先 openai_model，否则列表首个。"""
+        if self.openai_model in self.available_models:
+            return self.openai_model
+        return self.available_models[0] if self.available_models else self.openai_model
 
     @field_validator("cors_origins", mode="before")
     @classmethod
