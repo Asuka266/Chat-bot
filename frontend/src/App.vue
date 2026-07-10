@@ -37,7 +37,7 @@ async function openStats() {
       <header class="main__header">
         <div class="main__title">
           <h1>Chatbot</h1>
-          <span class="main__tag">P6 · 搜索/统计/导出</span>
+          <span class="main__tag">LangChain · 全异步 · 流式</span>
         </div>
 
         <div class="main__controls">
