@@ -75,11 +75,30 @@ async def _openai_stream(
     role_map = {"system": SystemMessage, "user": HumanMessage, "assistant": AIMessage}
     lc_messages = [role_map[m.role](content=m.content) for m in messages]
 
-    log.info("llm_stream_openai", model=model, turns=len(messages))
-    async for chunk in llm.astream(lc_messages):
-        text = chunk.content
-        if text:
-            yield text if isinstance(text, str) else str(text)
+    # 超时与重试：仅在"尚未吐出任何 token"时重试，避免重复内容。
+    last_err: Exception | None = None
+    for attempt in range(settings.llm_max_retries + 1):
+        yielded = False
+        try:
+            log.info("llm_stream_openai", model=model, turns=len(messages), attempt=attempt)
+            async for chunk in llm.astream(lc_messages):
+                text = chunk.content
+                if text:
+                    yielded = True
+                    yield text if isinstance(text, str) else str(text)
+            return  # 正常结束
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+            if yielded or attempt >= settings.llm_max_retries:
+                raise
+            backoff = settings.llm_retry_backoff * (2**attempt)
+            log.warning(
+                "llm_stream_retry", attempt=attempt, error=str(exc), backoff=backoff
+            )
+            await asyncio.sleep(backoff)
+
+    if last_err:  # 理论上到不了这里
+        raise last_err
 
 
 async def generate_title(first_message: str) -> str:

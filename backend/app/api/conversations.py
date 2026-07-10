@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Depends, Header
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -54,6 +54,19 @@ async def index(
     return [ConversationBrief.model_validate(c) for c in convs]
 
 
+@router.get("/search", response_model=list[ConversationBrief], summary="搜索会话")
+async def search(
+    q: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[ConversationBrief]:
+    query = q.strip()
+    if not query:
+        return []
+    convs = await conv_service.search_conversations(session, user.id, query)
+    return [ConversationBrief.model_validate(c) for c in convs]
+
+
 @router.get("/{conversation_id}", response_model=ConversationDetail, summary="会话详情")
 async def show(
     conversation_id: int,
@@ -94,6 +107,36 @@ async def destroy(
     if not ok:
         raise AppException("会话不存在", status_code=404, code="not_found")
     return {"ok": True}
+
+
+@router.get("/{conversation_id}/export", summary="导出会话为 Markdown")
+async def export(
+    conversation_id: int,
+    format: str = Query(default="md", pattern="^(md)$"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PlainTextResponse:
+    conv = await conv_service.get_conversation(session, conversation_id, user.id)
+    if conv is None:
+        raise AppException("会话不存在", status_code=404, code="not_found")
+
+    title = conv.title or "新会话"
+    role = get_role(conv.role_id)
+    lines = [f"# {title}", "", f"> 角色：{role.name}", ""]
+    for m in conv.messages:
+        who = "🧑 用户" if m.role == "user" else "🤖 助手"
+        lines.append(f"**{who}**：")
+        lines.append("")
+        lines.append(m.content)
+        lines.append("")
+    body = "\n".join(lines)
+
+    filename = f"conversation-{conversation_id}.md"
+    return PlainTextResponse(
+        content=body,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post("/{conversation_id}/messages/stream", summary="会话内流式发消息")
@@ -154,7 +197,7 @@ async def send_message(
             if is_first:
                 title = await generate_title(req.content)
                 await conv_service.rename_conversation(
-                    session, conversation_id, title
+                    session, conversation_id, user.id, title
                 )
             await conv_service.touch_conversation(session, conversation_id)
 

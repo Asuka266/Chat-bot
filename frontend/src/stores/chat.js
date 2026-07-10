@@ -10,6 +10,8 @@ import {
   changeRole,
   deleteConversation,
   streamMessage,
+  searchConversations,
+  exportConversation,
 } from '../api/conversations'
 import { getUserId, setUserId } from '../api/user'
 
@@ -29,11 +31,19 @@ export const useChatStore = defineStore('chat', () => {
 
   const currentUser = ref('')
 
+  const searchQuery = ref('')
+  const searchResults = ref([])
+
   // 当前会话对象与其角色
   const currentConversation = computed(() =>
     conversations.value.find((c) => c.id === currentId.value),
   )
   const currentRole = computed(() => currentConversation.value?.role_id || defaultRole.value)
+
+  // 侧边栏展示：搜索中显示结果，否则显示全部
+  const visibleConversations = computed(() =>
+    searchQuery.value.trim() ? searchResults.value : conversations.value,
+  )
 
   // 应用启动：确定用户 + 加载模型/角色/会话，并进入一个会话
   async function init() {
@@ -173,6 +183,28 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  async function doSearch(q) {
+    searchQuery.value = q
+    if (!q.trim()) {
+      searchResults.value = []
+      return
+    }
+    try {
+      searchResults.value = await searchConversations(q.trim())
+    } catch (err) {
+      console.warn(err)
+      searchResults.value = []
+    }
+  }
+
+  async function exportCurrent(id) {
+    try {
+      await exportConversation(id ?? currentId.value)
+    } catch (err) {
+      console.warn(err)
+    }
+  }
+
   return {
     conversations,
     currentId,
@@ -184,6 +216,8 @@ export const useChatStore = defineStore('chat', () => {
     availableRoles,
     currentRole,
     currentUser,
+    searchQuery,
+    visibleConversations,
     roleName,
     init,
     switchUser,
@@ -193,5 +227,7 @@ export const useChatStore = defineStore('chat', () => {
     rename,
     remove,
     send,
+    doSearch,
+    exportCurrent,
   }
 })

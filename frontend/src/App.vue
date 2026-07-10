@@ -1,8 +1,9 @@
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import Sidebar from './components/Sidebar.vue'
 import ChatView from './components/ChatView.vue'
 import { useChatStore } from './stores/chat'
+import { getStats } from './api/stats'
 
 const store = useChatStore()
 
@@ -14,6 +15,19 @@ function onSwitchUser() {
   const name = window.prompt('切换 / 输入用户名（演示多用户隔离）', store.currentUser)
   if (name && name.trim()) store.switchUser(name.trim())
 }
+
+const showStats = ref(false)
+const stats = ref(null)
+
+async function openStats() {
+  stats.value = null
+  showStats.value = true
+  try {
+    stats.value = await getStats()
+  } catch (err) {
+    console.warn(err)
+  }
+}
 </script>
 
 <template>
@@ -23,7 +37,7 @@ function onSwitchUser() {
       <header class="main__header">
         <div class="main__title">
           <h1>Chatbot</h1>
-          <span class="main__tag">P5 · 角色切换</span>
+          <span class="main__tag">P6 · 搜索/统计/导出</span>
         </div>
 
         <div class="main__controls">
@@ -48,12 +62,41 @@ function onSwitchUser() {
             </select>
           </label>
           <span v-if="!store.llmEnabled" class="main__mock">Mock 模式</span>
+          <button class="user-chip" title="统计" @click="openStats">📊 统计</button>
           <button class="user-chip" title="切换用户" @click="onSwitchUser">
             👤 {{ store.currentUser }}
           </button>
         </div>
       </header>
       <ChatView />
+    </div>
+
+    <div v-if="showStats" class="modal" @click.self="showStats = false">
+      <div class="modal__panel">
+        <div class="modal__head">
+          <strong>会话统计</strong>
+          <button class="modal__close" @click="showStats = false">✕</button>
+        </div>
+        <div v-if="stats" class="modal__body">
+          <div class="stat-row"><span>会话总数</span><b>{{ stats.conversation_count }}</b></div>
+          <div class="stat-row"><span>消息总数</span><b>{{ stats.message_count }}</b></div>
+          <div class="stat-row">
+            <span>我发出</span><b>{{ stats.by_message_role.user || 0 }}</b>
+          </div>
+          <div class="stat-row">
+            <span>AI 回复</span><b>{{ stats.by_message_role.assistant || 0 }}</b>
+          </div>
+          <div class="stat-sub">按角色的会话数</div>
+          <div
+            v-for="(count, rid) in stats.by_conversation_role"
+            :key="rid"
+            class="stat-row"
+          >
+            <span>{{ store.roleName(rid) }}</span><b>{{ count }}</b>
+          </div>
+        </div>
+        <div v-else class="modal__body">加载中…</div>
+      </div>
     </div>
   </div>
 </template>
@@ -146,5 +189,57 @@ function onSwitchUser() {
 .user-chip:hover {
   border-color: var(--user);
   color: var(--user);
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal__panel {
+  width: 320px;
+  background: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+}
+
+.modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal__close {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.modal__body {
+  padding: 12px 16px 16px;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 14px;
+}
+
+.stat-sub {
+  margin-top: 10px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--muted);
 }
 </style>

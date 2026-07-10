@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     llm_temperature: float = 0.7
     llm_request_timeout: float = 30.0
+    llm_max_retries: int = 2  # 首个 token 前失败的重试次数
+    llm_retry_backoff: float = 1.0  # 重试退避基数（秒）
 
     # 可切换的模型列表（同一 OpenAI 兼容网关下的不同模型名）。
     # 逗号分隔；前端下拉据此渲染。

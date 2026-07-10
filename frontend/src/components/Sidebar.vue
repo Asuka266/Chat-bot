@@ -1,7 +1,16 @@
 <script setup>
+import { ref, watch } from 'vue'
 import { useChatStore } from '../stores/chat'
 
 const store = useChatStore()
+const keyword = ref('')
+
+// 输入防抖，避免每个按键都打接口
+let timer = null
+watch(keyword, (q) => {
+  clearTimeout(timer)
+  timer = setTimeout(() => store.doSearch(q), 250)
+})
 
 function onRename(conv) {
   const title = window.prompt('重命名会话', conv.title || '')
@@ -19,9 +28,14 @@ function onDelete(conv) {
       ＋ 新建会话
     </button>
 
+    <input v-model="keyword" class="sidebar__search" placeholder="🔍 搜索会话 / 内容" />
+
     <ul class="sidebar__list">
+      <li v-if="store.searchQuery && store.visibleConversations.length === 0" class="sidebar__empty">
+        没有匹配的会话
+      </li>
       <li
-        v-for="c in store.conversations"
+        v-for="c in store.visibleConversations"
         :key="c.id"
         class="conv"
         :class="{ 'conv--active': c.id === store.currentId }"
@@ -32,6 +46,7 @@ function onDelete(conv) {
           <span class="conv__role">{{ store.roleName(c.role_id) }}</span>
         </span>
         <span class="conv__actions">
+          <button title="导出 Markdown" @click.stop="store.exportCurrent(c.id)">⬇</button>
           <button title="重命名" @click.stop="onRename(c)">✎</button>
           <button title="删除" @click.stop="onDelete(c)">🗑</button>
         </span>
@@ -68,6 +83,28 @@ function onDelete(conv) {
 .sidebar__new:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.sidebar__search {
+  margin: 0 12px 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.sidebar__search:focus {
+  outline: none;
+  border-color: var(--user);
+}
+
+.sidebar__empty {
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  padding: 16px 0;
 }
 
 .sidebar__list {

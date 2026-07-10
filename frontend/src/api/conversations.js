@@ -87,6 +87,31 @@ export async function deleteConversation(id) {
   if (!res.ok) throw new Error('删除失败')
 }
 
+export async function searchConversations(q) {
+  const res = await fetch(`/api/conversations/search?q=${encodeURIComponent(q)}`, {
+    headers: authHeaders(),
+  })
+  if (!res.ok) throw new Error('搜索失败')
+  return res.json()
+}
+
+// 导出为 Markdown 并触发浏览器下载（带鉴权头，故用 fetch + blob）
+export async function exportConversation(id) {
+  const res = await fetch(`/api/conversations/${id}/export?format=md`, {
+    headers: authHeaders(),
+  })
+  if (!res.ok) throw new Error('导出失败')
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `conversation-${id}.md`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 export async function streamMessage(conversationId, { content, model, onToken, onDone, onError }) {
   let res
   try {

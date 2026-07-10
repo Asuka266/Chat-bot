@@ -1,7 +1,7 @@
 """会话服务：CRUD 与消息持久化。所有查询均按 user_id 隔离。"""
 from __future__ import annotations
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -115,3 +115,54 @@ async def touch_conversation(session: AsyncSession, conversation_id: int) -> Non
         .values(updated_at=func.now())
     )
     await session.commit()
+
+
+async def search_conversations(
+    session: AsyncSession, user_id: int, query: str
+) -> list[Conversation]:
+    """按标题或消息内容搜索该用户的会话。"""
+    like = f"%{query}%"
+    matched_ids = select(Message.conversation_id).where(Message.content.like(like))
+    result = await session.execute(
+        select(Conversation)
+        .where(
+            Conversation.user_id == user_id,
+            or_(
+                Conversation.title.like(like),
+                Conversation.id.in_(matched_ids),
+            ),
+        )
+        .order_by(Conversation.updated_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def get_stats(session: AsyncSession, user_id: int) -> dict:
+    """该用户的会话统计。"""
+    conv_count = await session.scalar(
+        select(func.count(Conversation.id)).where(Conversation.user_id == user_id)
+    )
+
+    # 消息总数与按角色（user/assistant）分布
+    msg_rows = await session.execute(
+        select(Message.role, func.count(Message.id))
+        .join(Conversation, Message.conversation_id == Conversation.id)
+        .where(Conversation.user_id == user_id)
+        .group_by(Message.role)
+    )
+    by_message_role = {role: count for role, count in msg_rows.all()}
+
+    # 会话按人设角色分布
+    role_rows = await session.execute(
+        select(Conversation.role_id, func.count(Conversation.id))
+        .where(Conversation.user_id == user_id)
+        .group_by(Conversation.role_id)
+    )
+    by_conversation_role = {rid: count for rid, count in role_rows.all()}
+
+    return {
+        "conversation_count": conv_count or 0,
+        "message_count": sum(by_message_role.values()),
+        "by_message_role": by_message_role,
+        "by_conversation_role": by_conversation_role,
+    }
